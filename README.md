@@ -1,4 +1,4 @@
-MOE (Marketing Optimisation Engine)
+#MOE (Marketing Optimisation Engine)
 MOE takes daily marketing spend and funnel data across Eucalyptus brands and markets and answers one question: how many quiz starts (QS) should each channel get credit for, and what does that imply for cost per QS, cost per patient and blended CAC?
 
 It has two parts:
