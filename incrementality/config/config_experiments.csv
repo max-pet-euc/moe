@@ -1,2 +1,2 @@
 experiment_id,experiment_name,enabled,country_code,brand,problem_type,channel,intervention_type,treatment_regions,control_regions,excluded_regions,pre_start,pre_end,test_start,test_end,post_test_end,primary_metric,secondary_metrics,additional_spend,currency,confidence_level
-gb_her_001,London OOH Test,TRUE,gb,hers,WEIGHT_LOSS,ooh,new_investment,london,auto,south_east;east_of_england,2026-11-01,2026-12-13,2026-12-14,2026-12-20,2026-12-20,cp,qs;op,100000,GBP,0.95
+gb_her_001,London OOH Test,TRUE,GB,hers,WEIGHT_LOSS,ooh,new_investment,london,auto,south_east;east_of_england,2026-11-01,2026-12-13,2026-12-14,2026-12-20,2026-12-20,cp,qs;op,100000,GBP,0.95
