@@ -1,67 +1,3 @@
-from pathlib import Path
-import argparse, re, html, base64, sys
-from datetime import datetime
-import numpy as np
-import pandas as pd
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
-from sklearn.linear_model import Ridge
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
-ROOT=Path(__file__).resolve().parent
-
-def norm(v):
-    return re.sub(r'[^a-z0-9]+','_',str(v).strip().lower()).strip('_')
-ALIASES={'country_code':{'uk':'gb'},'brand':{'her':'hers','jpr':'juniper','him':'hims'},'problem_type':{'weight_loss':'wl','hair_loss':'hl'},'region':{'greater_london':'london','south_east_england':'south_east','east_england':'east_of_england','east_of_england':'east_of_england','north_west':'north_west_england','south_west_england':'south_west','north_east_england':'north_east','yorkshire_and_the_humber':'yorkshire_and_humber'}}
-def canonical(v,c):
-    v=norm(v); return ALIASES.get(c,{}).get(v,v)
-def split(v,c=''): return [canonical(x,c) for x in str(v).split(';') if x.strip()]
-def read(path):
-    d=pd.read_csv(path,encoding='utf-8-sig'); d.columns=[norm(c) for c in d]
-    aliases={'date':'date_day','country':'country_code','geo_region':'region','region_name':'region','consult_paid':'cp','consults_paid':'cp','quiz_started':'qs','quiz_starts':'qs','orders_paid':'op','order_paid':'op'}
-    d=d.rename(columns={k:v for k,v in aliases.items() if k in d and v not in d})
-    if d.columns.duplicated().any(): raise ValueError('Duplicate columns')
-    d['date_day']=pd.to_datetime(d.date_day,errors='raise').dt.normalize()
-    for c in ALIASES:
-        if c in d: d[c]=d[c].map(lambda v:canonical(v,c))
-    return d
-
-def scope(d,e):
-    for c in ['country_code','brand','problem_type']:
-        if c not in d: raise ValueError(f'Missing {c}; columns: {list(d)}')
-    requested={c:canonical(e[c],c) for c in ['country_code','brand','problem_type']}
-    mask=np.ones(len(d),dtype=bool)
-    for c,v in requested.items(): mask &= d[c].eq(v).to_numpy()
-    if not mask.any(): raise ValueError(f'No matching scope {requested}; available: {d[list(requested)].drop_duplicates().to_dict("records")}')
-    return d.loc[mask].copy()
-
-def design(w,cols,calendar):
-    x=w[cols].copy(); x['trend']=np.arange(len(w))/7
-    for i in range(7): x[f'dow_{i}']=(w.index.dayofweek==i).astype(float)
-    for c in calendar:
-        x['calendar_'+c]=calendar[c].reindex(w.index)
-    return x.astype(float)
-ALPHAS=[.01,.1,1,10,100,1000]
-def fit(x,y,a): return make_pipeline(StandardScaler(),Ridge(alpha=a)).fit(x,y)
-def tune(x,y,h=7):
-    n=len(y); starts=list(range(n-h,20,-h))[::-1][-8:]
-    if not starts: raise ValueError('Need at least 28 training days')
-    scores=[]
-    for a in ALPHAS:
-        err=np.concatenate([y.iloc[s:s+h].to_numpy()-fit(x.iloc[:s],y.iloc[:s],a).predict(x.iloc[s:s+h]) for s in starts]); scores.append((a,float(np.sqrt(np.mean(err**2)))))
-    return min(scores,key=lambda z:z[1]),scores
-
-def calendar_data(path,index):
-    notes=[]; out=pd.DataFrame(index=index)
-    if not path.exists(): return out,['Calendar file absent; using derived weekday and trend.']
-    try:
-        d=read(path).set_index('date_day')
-        if d.index.has_duplicates: raise ValueError('duplicate calendar dates')
-        for c in ['bank_holiday','is_bank_holiday','public_holiday','is_public_holiday','payday','is_payday','christmas_period']:
-            if c not in d: continue
-            v=pd.to_numeric(d[c].replace({'true':1,'false':0,'TRUE':1,'FALSE':0}),errors='coerce').reindex(index)
-            if v.notna().all(): out[c]=v
         notes.append('Calendar features used: '+(', '.join(out.columns) or 'none recognised; derived weekday and trend only'))
     except Exception as exc: notes.append(f'Calendar skipped: {exc}')
     return out,notes
@@ -72,7 +8,14 @@ def metric(d,e,m,out,data_dir):
     n=(end-start).days+1; h=(pe-ts).days+1; test_h=(te-ts).days+1
     if n<28: raise ValueError('Need at least 28 pre-period days')
     if m not in d: raise ValueError(f'Missing metric {m}')
-    d=d.copy(); d[m]=pd.to_numeric(d[m],errors='raise')
+    # Remove unknown geography before pivoting or selecting controls.
+    invalid_regions = {'', 'nan', 'none', 'null', 'unknown', 'unassigned',
+                       'undefined', 'not_set', 'n_a', 'na', 'missing'}
+    valid_region = d['region'].notna() & ~d['region'].map(norm).isin(invalid_regions)
+    removed = int((~valid_region).sum())
+    d = d.loc[valid_region].copy()
+    if d.empty: raise ValueError('No valid geographical regions after filtering')
+    d[m]=pd.to_numeric(d[m],errors='raise')
     if d.duplicated(['date_day','region']).any(): raise ValueError('Duplicate date/region rows after scope filter')
     # Include earlier history for rolling placebo tests, but never in final fit.
     idx=pd.date_range(min(start,d.date_day.min()),pe); w=d.pivot(index='date_day',columns='region',values=m).reindex(idx)
@@ -83,7 +26,7 @@ def metric(d,e,m,out,data_dir):
     requested=list(w) if norm(e.control_regions)=='auto' else split(e.control_regions,'region')
     missing=set(requested)-set(w)
     if missing: raise ValueError(f'Explicit controls missing: {missing}')
-    notes=[]; unknown=ex-set(w)-set(tr)
+    notes=[f'Excluded {removed} rows with invalid or unknown geography before modelling.']; unknown=ex-set(w)-set(tr)
     if unknown: notes.append(f'Excluded region names not found: {sorted(unknown)}; verify geography.')
     cols=[]; diagnostics=[]
     for c in w:
