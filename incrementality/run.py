@@ -150,11 +150,14 @@ def main():
                 except Exception as exc: errors.append(f'{m}: {exc}')
         except Exception as exc: errors.append(str(exc))
         pd.DataFrame(results).to_csv(out/'summary.csv',index=False); esc=html.escape
-        parts=[f'<h1>{esc(e.experiment_name)}</h1><p>Ridge | {esc(e.test_start)} to {esc(e.post_test_end)} | Configured incremental spend {esc(e.currency)} {esc(e.additional_spend)}</p><p>Non-randomised counterfactual; causal interpretation requires unaffected controls and stable relationships. CV scores are tuning scores, not independent validation. Media is diagnostic only.</p>',f'<p>{esc(media_note(a.data_dir/"data_geo_media.csv",e,out))}</p>']
+        # Keep full diagnostics in CSV; publish only the selected report sections.
+        media_note(a.data_dir/"data_geo_media.csv",e,out)
+        parts=[f'<h1>{esc(e.experiment_name)}</h1><p>Ridge | {esc(e.test_start)} to {esc(e.post_test_end)} | Configured incremental spend {esc(e.currency)} {esc(e.additional_spend)}</p>']
         for r in results:
-            m=r['metric']; parts.append(f'<h2>{m.upper()}</h2><p>Actual {r["actual"]:,.1f} | Expected {r["expected"]:,.1f} | Incremental {r["incremental"]:,.1f} | Lift {r["lift_pct"]:.1f}%</p>'); parts.append(f'<p>Alpha {r["alpha"]} | CV RMSE {r["cv_rmse"]:.2f} | Calendar-only {r["calendar_rmse"]:.2f} | Placebos {r["placebo_count"]}</p><p>Controls: {esc(r["controls"])}</p><p>{esc(r["notes"])}</p>')
-            if np.isfinite(r['lower']): parts.append(f'<p>Empirical interval: {r["lower"]:.1f} to {r["upper"]:.1f}</p>')
-            if r['incremental']>0 and e.additional_spend: parts.append(f'<p>Configured spend / incremental outcome: {esc(e.currency)} {float(e.additional_spend)/r["incremental"]:,.2f} (point estimate)</p>')
+            m=r['metric']
+            if m == 'op': continue
+            parts.append(f'<h2>{m.upper()}</h2><p>Actual {r["actual"]:,.1f} | Expected {r["expected"]:,.1f} | Incremental {r["incremental"]:,.1f} | Lift {r["lift_pct"]:.1f}%</p>')
+            parts.append(f'<p>Alpha {r["alpha"]} | CV RMSE {r["cv_rmse"]:.2f} | Calendar-only {r["calendar_rmse"]:.2f} | Placebos {r["placebo_count"]}</p><p>Controls: {esc(r["controls"])}</p>')
             parts.append('<img src="data:image/png;base64,'+base64.b64encode((out/f'{m}.png').read_bytes()).decode()+'">')
             for suffix in ['controls','coefficients','alpha','placebos','correlations']:
                 parts.append(f'<details><summary>{suffix.title()}</summary>'+pd.read_csv(out/f'{m}_{suffix}.csv').to_html(index=False,escape=True,float_format=lambda v:f'{v:.3f}')+'</details>')
