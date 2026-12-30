@@ -32,6 +32,8 @@
   "conversion_rate_source": "projected_cohort",
   "discounts": {
     "enabled": true,
-    "file": "data/raw/data_discount.csv"
+    "file": "data/raw/data_discount.csv",
+    "minimum_days": 60,
+    "minimum_distinct_values": 5
   }
 }

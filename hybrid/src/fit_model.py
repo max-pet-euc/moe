@@ -12,7 +12,9 @@ def fit_markets(features, settings):
         seasonal_cols = [c for c in frame if c.startswith('dow_')] + ['trend','year_sin','year_cos']
         use_discount = bool(frame['discount_used'].iloc[0]) if 'discount_used' in frame else False
         media_cols = channel_cols.copy()
-        if use_discount: channel_cols += ['discount_pct']
+        if use_discount:
+            channel_cols += ['discount_centered']
+            seasonal_cols += ['discount_missing']
         cols = channel_cols + seasonal_cols
         x = frame[cols].fillna(0).to_numpy(dtype=float)
         y = frame['actual_qs'].to_numpy(dtype=float)
@@ -35,7 +37,7 @@ def fit_markets(features, settings):
         model.fit(xp, y)
         coefs = model.coef_[:len(channel_cols)]
         signal = np.maximum(xc[:, :len(media_cols)] @ coefs[:len(media_cols)], 0)
-        discount_signal = xc[:, -1]*coefs[-1] if use_discount else np.zeros(len(frame))
+        discount_signal = np.maximum(xc[:, -1]*coefs[-1],0) if use_discount else np.zeros(len(frame))
         baseline = np.maximum(y - signal, 0)  # diagnostic only, not fitted baseline
         for i, (_, r) in enumerate(frame.iterrows()):
             record = {k: v for k,v in zip(group_cols,market)}

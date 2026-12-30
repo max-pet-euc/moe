@@ -31,11 +31,12 @@ def main():
         raise ValueError(f'{len(errors)} validation error(s); see hybrid/outputs/validation_report.csv')
     features,_=build_features(channels,constraints,targets,settings)
     features,discount_coverage=attach_discounts(features,root,settings)
-    discount_coverage.to_csv(out/'discount_coverage.csv',index=False)
     for _,r in discount_coverage.loc[~discount_coverage['discount_used']].iterrows():
-        print(f"Discount feature not used: {r['country_code']}/{r['brand']} ({r['discount_days']}/{r['days']} days, {r['distinct_values']} distinct values)")
+        print(f"Discount feature not used: {r['country_code']}/{r['brand']} ({r['discount_days']}/{r['days']} days, {r['distinct_values']} distinct values): {r['exclusion_reason']}")
     features.to_csv(out/'features.csv',index=False)
     daily_fit,coefficients,market_status=fit_markets(features,settings)
+    discount_coefficients=coefficients.loc[coefficients['feature'].eq('discount_centered'),['country_code','brand','coefficient']].rename(columns={'coefficient':'discount_coefficient'}) if not coefficients.empty else pd.DataFrame(columns=['country_code','brand','discount_coefficient'])
+    discount_coverage.merge(discount_coefficients,on=['country_code','brand'],how='left').to_csv(out/'discount_coverage.csv',index=False)
     market_status.to_csv(out/'market_status.csv',index=False)
     for _, item in market_status.loc[market_status['status'] != 'valid'].iterrows():
         print(f"WARNING: {item['country_code']}/{item['brand']}: {item['reason']}")
