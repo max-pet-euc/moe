@@ -65,13 +65,16 @@ def build_report(allocation:pd.DataFrame,path:Path,settings=None,market_status=N
                     matching=actuals.loc[(actuals['country_code']==country)&(actuals['brand']==brand)&(actuals['period_start']==period)]
                     if not matching.empty: actual=matching.iloc[0]
                 summary=f"Actual QS: {fmt(sub['actual_qs'].iloc[0])} · Modelled channel QS: {fmt(sub['modelled_qs'].sum())} · Baseline QS: {fmt(sub['baseline_qs'].iloc[0])}"
+                if 'discount_qs' in sub:
+                    r=sub.iloc[0]
+                    summary += f" · Discount-associated QS: {fmt(r['discount_qs'])} · Average daily discount: {r['discount_pct']:.2%}" if r['discount_used'] else " · Discount control not used (disabled, incomplete or constant data)"
                 if actual is not None:
                     summary += f" · Actual CP: {fmt(actual['actual_cp'])} · Projected cohort OP: {fmt(actual['actual_op_projection'])} · Uncohorted OP: {fmt(actual['actual_op'])}"
                 r=sub.iloc[0]
                 def pct(v):
                     return '—' if pd.isna(v) else f'{v:.2%}'
                 summary += f" · QS → CP: {pct(r['qs_to_cp'])} · CP → OP: {pct(r['cp_to_op'])} · QS → OP: {pct(r['qs_to_op'])} · Rate source: {html.escape(str(r['conversion_rate_used']))}"
-                note='<p class="note">Total = modelled channel projections. Actuals (projected cohort) uses funnel op_projection; uncohorted uses funnel op. Actuals rows show actual market QS and spend ÷ actual QS in the modelled columns for comparison. CAC uses included channel spend ÷ respective OP. Actuals are not channel-attributed. Missing cohort projections are not treated as zero. Cohort rates are shared across channels; without cp_projection only QS → OP is observed. Modelled CAC is not an independent validation of cohort CAC.</p>'
+                note='<p class="note">Total = modelled channel projections. Discount-associated QS is a non-causal estimate using redeemed discount as a proxy; media floors take priority. Actuals (projected cohort) uses funnel op_projection; uncohorted uses funnel op. Actuals rows show actual market QS and spend ÷ actual QS in the modelled columns for comparison. CAC uses included channel spend ÷ respective OP. Actuals are not channel-attributed. Missing cohort projections are not treated as zero. Cohort rates are shared across channels; without cp_projection only QS → OP is observed. Modelled CAC is not an independent validation of cohort CAC.</p>'
                 sections.append(f'<section><h2>{html.escape(str(pd.Timestamp(period).date()))}</h2><p>{summary}</p>{table_for(sub,actual)}{note}</section>')
             tabs.append((f'{country.upper()} · {brand}',''.join(sections)))
     if market_status is not None and not market_status.empty:

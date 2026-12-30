@@ -29,5 +29,9 @@
     "minimum_exceeds_actuals": "error"
   },
   "minimum_qs_tolerance": 0.1,
-  "conversion_rate_source": "projected_cohort"
+  "conversion_rate_source": "projected_cohort",
+  "discounts": {
+    "enabled": true,
+    "file": "data/raw/data_discount.csv"
+  }
 }

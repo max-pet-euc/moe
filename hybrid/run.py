@@ -5,6 +5,7 @@ from .src.load_data import load_settings,load_inputs
 from .src.validate_data import validate,prepare
 from .src.coverage_report import coverage_summary
 from .src.build_features import build_features
+from .src.discounts import attach_discounts
 from .src.fit_model import fit_markets
 from .src.allocate_qs import allocate_periods,aggregate_reporting
 from .src.project_outcomes import project_outcomes
@@ -29,6 +30,10 @@ def main():
         for error in errors:print('ERROR:',error)
         raise ValueError(f'{len(errors)} validation error(s); see hybrid/outputs/validation_report.csv')
     features,_=build_features(channels,constraints,targets,settings)
+    features,discount_coverage=attach_discounts(features,root,settings)
+    discount_coverage.to_csv(out/'discount_coverage.csv',index=False)
+    for _,r in discount_coverage.loc[~discount_coverage['discount_used']].iterrows():
+        print(f"Discount feature not used: {r['country_code']}/{r['brand']} ({r['discount_days']}/{r['days']} days, {r['distinct_values']} distinct values)")
     features.to_csv(out/'features.csv',index=False)
     daily_fit,coefficients,market_status=fit_markets(features,settings)
     market_status.to_csv(out/'market_status.csv',index=False)

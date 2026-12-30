@@ -132,9 +132,16 @@ def allocate_periods(channels,constraints,targets,fit_daily,settings):
         # Daily prior from fitted model. Allocate a modest baseline prior.
         prior=sub.pivot_table(index='date_day',columns='channel',values='raw_signal',aggfunc='sum').reindex(index=days,columns=names).fillna(0).to_numpy(float)
         actual_vec=actual['actual_qs'].to_numpy(float)
+        discount_info=f.loc[(f['country_code']==country)&(f['brand']==brand)].set_index('date_day').reindex(days)
+        raw_discount=discount_info.get('raw_discount_signal',pd.Series(0.,index=days)).fillna(0).to_numpy(float)
+        discount=np.minimum(np.maximum(raw_discount,0),actual_vec)
+        # Reserve commercial QS before media allocation, but hard floors take priority.
+        available=max(0.,total-floor.sum())
+        if discount.sum()>available and discount.sum()>0: discount*=available/discount.sum()
+        remaining=actual_vec-discount
         baseline_share=float(settings.get('baseline_prior_share',0.15))
         desired=np.zeros((d,n+1))
-        for j,a in enumerate(actual_vec):
+        for j,a in enumerate(remaining):
             s=prior[j].sum()
             if s>0: desired[j,:n]=prior[j]/s*a*(1-baseline_share)
             desired[j,n]=a-desired[j,:n].sum()
@@ -143,9 +150,9 @@ def allocate_periods(channels,constraints,targets,fit_daily,settings):
         desired_totals=desired.sum(axis=0)
         lower=np.r_[floor,0.]
         weights=np.r_[np.ones(n)*float(settings.get('channel_signal_weight',1)),float(settings.get('baseline_weight',0.5))]
-        col_target=_weighted_projection(desired_totals,lower,weights,total,np.r_[cap,np.inf])
-        matrix=_daily_transport(desired,actual_vec,col_target)
-        if np.max(np.abs(matrix.sum(axis=0)-col_target))>1e-3 or np.max(np.abs(matrix.sum(axis=1)-actual_vec))>1e-3:
+        col_target=_weighted_projection(desired_totals,lower,weights,float(remaining.sum()),np.r_[cap,np.inf])
+        matrix=_daily_transport(desired,remaining,col_target)
+        if np.max(np.abs(matrix.sum(axis=0)-col_target))>1e-3 or np.max(np.abs(matrix.sum(axis=1)-remaining))>1e-3:
             raise RuntimeError(f'daily reconciliation tolerance exceeded for {market_period}')
         lookup=sub.set_index(['date_day','channel'])
         for j,day in enumerate(days):
@@ -156,7 +163,7 @@ def allocate_periods(channels,constraints,targets,fit_daily,settings):
                     'channel':name,'spend':row['spend'],'attributed_qs':row['attributed_qs'],
                     'minimum_qs':row['minimum_qs'],'minimum_qs_source':row['minimum_qs_source'],'floor':row['floor'],'cap':row['cap'],
                     'modelled_qs':float(matrix[j,i]),'actual_qs':float(actual_vec[j]),
-                    'baseline_qs':float(matrix[j,-1]),'raw_model_signal':float(row['raw_signal'])})
+                    'baseline_qs':float(matrix[j,-1]),'discount_qs':float(discount[j]),'raw_discount_signal':float(raw_discount[j]),'discount_pct':discount_info.iloc[j].get('discount_pct',np.nan),'discount_used':bool(discount_info.iloc[j].get('discount_used',False)),'raw_model_signal':float(row['raw_signal'])})
     out=pd.DataFrame(records)
     if not out.empty:
         out['platform_cpqs']=out['spend']/out['attributed_qs'].replace(0,np.nan)
@@ -169,9 +176,9 @@ def aggregate_reporting(daily,settings):
     df=daily.copy();df['period_start']=period_start(df['date_day'],freq)
     keys=MARKET+['period_start']
     # Daily actual/baseline appear on every channel row; deduplicate before sum.
-    day_actual=df[KEYS+['actual_qs','baseline_qs']].drop_duplicates(KEYS)
+    day_actual=df[KEYS+['actual_qs','baseline_qs','discount_qs','raw_discount_signal','discount_pct','discount_used']].drop_duplicates(KEYS)
     day_actual['period_start']=period_start(day_actual['date_day'],freq)
-    totals=day_actual.groupby(keys,as_index=False).agg(actual_qs=('actual_qs','sum'),baseline_qs=('baseline_qs','sum'))
+    totals=day_actual.groupby(keys,as_index=False).agg(actual_qs=('actual_qs','sum'),baseline_qs=('baseline_qs','sum'),discount_qs=('discount_qs','sum'),raw_discount_signal=('raw_discount_signal','sum'),discount_pct=('discount_pct','mean'),discount_used=('discount_used','all'))
     grouped=df.groupby(keys+['channel'],as_index=False).agg(
         spend=('spend',_sum_nullable),attributed_qs=('attributed_qs',_sum_nullable),
         minimum_qs=('minimum_qs',_sum_nullable),minimum_qs_source=('minimum_qs_source',lambda x: ', '.join(sorted(x.dropna().astype(str).unique()))),floor=('floor','sum'),
