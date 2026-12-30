@@ -51,7 +51,7 @@ def table_for(sub, actual=None):
             actual_html+=f'<tr class="{css_class}">'+''.join(cells)+'</tr>'
     return '<div class="scroll"><table><thead><tr>'+head+'</tr></thead><tbody>'+''.join(rows)+'</tbody><tfoot><tr>'+foot+'</tr>'+actual_html+'</tfoot></table></div>'
 
-def build_report(allocation:pd.DataFrame,path:Path,settings=None,market_status=None,actuals=None):
+def build_report(allocation:pd.DataFrame,path:Path,settings=None,market_status=None,actuals=None,discount_html=None):
     freq=(settings or {}).get('reporting',{}).get('frequency','weekly')
     tolerance=(settings or {}).get('minimum_qs_tolerance',0.10)
     tabs=[]
@@ -84,6 +84,7 @@ def build_report(allocation:pd.DataFrame,path:Path,settings=None,market_status=N
             reason=html.escape(str(item['reason']))
             tabs.append((label,f'<section><h2>Invalid data</h2><p>{reason}</p><p>No modelled QS, CPQS or CAC generated for this market.</p></section>'))
     if not tabs: tabs.append(('No eligible markets','<section><h2>No eligible markets</h2><p>Check market_status.csv and validation_report.csv.</p></section>'))
+    if discount_html is not None: tabs.append(('Discount',discount_html))
     buttons=''.join(f'<button type="button" class="market-tab" id="tab{i}" role="tab" aria-selected="false" onclick="show({i})">{html.escape(label)}</button>' for i,(label,_) in enumerate(tabs))
     panels=''.join(f'<div class="panel" id="panel{i}">{content}</div>' for i,(_,content) in enumerate(tabs))
     css='body{font:15px system-ui,Arial;margin:32px;background:#f7f8fa;color:#182333}h1{margin-bottom:4px}p{color:#526073}button{border:1px solid #ccd3dd;border-radius:8px;background:white;color:#34445a;padding:10px 15px;margin:4px;cursor:pointer;font-weight:550;transition:background .15s,border-color .15s}button:hover{background:#edf2f8}button.active{background:#183a68;color:white;border-color:#183a68;box-shadow:0 2px 7px rgba(24,58,104,.22);font-weight:750}button.active:hover{background:#234e85}button:focus-visible{outline:3px solid #80b7ff;outline-offset:2px}.panel{display:none}section{background:white;border:1px solid #e0e4ea;border-radius:12px;padding:18px;margin:18px 0}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:11px;border-bottom:1px solid #e6e9ed}th:first-child,td:first-child{text-align:left}th{background:#f2f4f7}tfoot td{background:#e8edf5;font-weight:750;border-top:2px solid #9aaac1;border-bottom:0}tfoot tr.actuals td{background:#e2f2e9;border-top:1px solid #a4cdb6}tfoot tr.reference td{background:#f4f5f7;color:#637183;font-weight:500;border-top:1px solid #dce1e7}.note{font-size:12px;color:#637183}'
