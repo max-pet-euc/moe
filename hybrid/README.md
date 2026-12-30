@@ -1,4 +1,4 @@
-# MOE Hybrid v1.2
+# MER v1.17 (MOE Hybrid)
 
 This package is independent of the original MOE pipeline. It reads existing
 `data/raw/data_channel.csv`, `data/raw/data_constraints.csv`, and
@@ -30,7 +30,7 @@ channels. This avoids conflicting period definitions.
 
 ## Outputs
 
-All written under `hybrid/outputs/`:
+All written under a new timestamped run directory, `hybrid/outputs/YYYYMMDD_HHMMSS_UTC/`:
 
 - `coverage_report.csv`: included/excluded row and spend coverage by market.
 - `excluded_channels.csv`: unmapped and daily target-missing exclusions.
@@ -54,7 +54,7 @@ under monthly constraints is not guaranteed to meet weekly floors.
 
 ### v1.3: insufficient training history
 Markets with fewer than `minimum_training_days` target days are skipped rather than stopping the entire run.
-`outputs/market_status.csv` lists valid and invalid markets and the number of available days.
+`market_status.csv` in the run directory lists valid and invalid markets and the number of available days.
 The HTML report includes an **Invalid data** tab for each skipped market.
 Other markets continue to fit and allocate normally. Global validation errors still stop the run.
 
@@ -73,3 +73,6 @@ Same-day redeemed discount proxy: data/raw/data_discount.csv (date_day,country_c
 
 ### v1.16 — Discount reporting tab
 Reporting-only update. Adds descriptive daily Pearson and Spearman correlations, weekly discount and QS charts, scatter plots, coverage and raw/final discount allocation diagnostics. Missing discounts are excluded pairwise; correlations require at least three matched days and variation in both variables. Markets below regression eligibility remain visible. New CSVs: `discount_relationships.csv`, `discount_weekly.csv`. No regression or allocation changes. Weekly chart totals can include partial weeks. Redeemed discounts do not measure promotional messaging.
+
+## v1.17 — Timestamped output folders
+Each invocation creates a unique UTC timestamped folder under `hybrid/outputs/`. Same-second runs receive a numeric suffix. All CSVs and HTML are written there; the absolute output path is printed at startup and the report path at successful completion. Failed runs may retain partial diagnostics. Existing output files and folders are not overwritten or moved. No model changes.

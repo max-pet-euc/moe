@@ -1,5 +1,6 @@
 """Run from repository root: python -m hybrid.run"""
 from pathlib import Path
+from datetime import datetime, timezone
 import pandas as pd
 from .src.load_data import load_settings,load_inputs
 from .src.validate_data import validate,prepare
@@ -13,23 +14,38 @@ from .src.build_report import build_report
 from .src.discount_report import discount_report
 from .src.periods import frequency, period_start
 
+def create_run_output(root):
+    base = root / 'hybrid' / 'outputs'
+    base.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S_UTC')
+    attempt = 0
+    while True:
+        out = base / (stamp if attempt == 0 else f'{stamp}_{attempt:02d}')
+        try:
+            out.mkdir(exist_ok=False)
+            return out
+        except FileExistsError:
+            attempt += 1
+
+
 def main():
     root=Path(__file__).resolve().parent.parent
     settings=load_settings(root)
-    out=root/'hybrid/outputs';out.mkdir(parents=True,exist_ok=True)
+    out=create_run_output(root)
+    print('Run output folder:', out)
     channels,constraints,targets=load_inputs(root,settings)
     channels,targets,excluded=prepare(channels,constraints,targets,settings)
     excluded.to_csv(out/'excluded_channels.csv',index=False)
     coverage_summary(channels,targets,excluded).to_csv(out/'coverage_report.csv',index=False)
     if not excluded.empty:
-        print(f'WARNING: {int(excluded["rows"].sum())} channel rows excluded; see hybrid/outputs/excluded_channels.csv')
+        print(f'WARNING: {int(excluded["rows"].sum())} channel rows excluded; see {out / "excluded_channels.csv"}')
     errors,warnings,checks=validate(channels,constraints,targets,settings)
     pd.DataFrame([{'level':'error','message':x} for x in errors]+[{'level':'warning','message':x} for x in warnings],columns=['level','message']).to_csv(out/'validation_report.csv',index=False)
     checks.to_csv(out/'floor_checks.csv',index=False)
     for warning in warnings:print('WARNING:',warning)
     if errors:
         for error in errors:print('ERROR:',error)
-        raise ValueError(f'{len(errors)} validation error(s); see hybrid/outputs/validation_report.csv')
+        raise ValueError(f"{len(errors)} validation error(s); see {out / 'validation_report.csv'}")
     features,_=build_features(channels,constraints,targets,settings)
     features,discount_coverage=attach_discounts(features,root,settings)
     for _,r in discount_coverage.loc[~discount_coverage['discount_used']].iterrows():
