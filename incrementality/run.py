@@ -165,7 +165,7 @@ def main():
         try:
             kind=norm(e.get('test_type','') or 'geo')
             if kind=='geo': scoped=scope(read(a.data_dir/'data_geo_targets.csv'),e); model_e=e
-            elif kind=='market': scoped,model_e=prepare_market(read(a.data_dir/'data_market_targets.csv'),e)
+            elif kind=='market': scoped,model_e=prepare_market(read(a.data_dir/'data_funnel.csv'),e)
             else: raise ValueError(f'Unsupported test_type: {kind}')
             for m in dict.fromkeys([norm(e.primary_metric)]+split(e.secondary_metrics)):
                 try: results.append(metric(scoped,model_e,m,out,a.data_dir))

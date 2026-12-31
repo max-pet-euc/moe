@@ -1,4 +1,4 @@
-# MOE Incrementality V2 — Ridge
+# MOE Incrementality V3.1 — Ridge
 From MOE root, activate your existing Python environment and run:
 
     python -m pip install -r incrementality/requirements.txt
@@ -12,8 +12,9 @@ Historical placebo windows are nonoverlapping evaluation windows with the same t
 
 ## Market tests (V3)
 The same config supports `test_type=geo` (default) and `test_type=market`.
-Market tests read `data/raw/data_market_targets.csv` with one row per date,
-country, brand and problem type, columns `date_day,country_code,brand,problem_type,us,qs,cp,op`.
+Market tests read `data/raw/data_funnel.csv` with one row per date,
+country, brand and problem type, columns `brand,country_code,date_day,qs,cp,op,cp_projection,op_projection,problem_type`.
+Only configured outcome columns are modelled; projection columns are ignored. US is optional and only needed if configured as an outcome.
 Use national totals including unknown geography, not regional sums. Same problem type only.
 `control_markets=auto` uses complete eligible markets; or specify semicolon-separated keys
 (e.g. `de_juniper;au_juniper`). `excluded_markets` removes specified keys. Treatment always excluded.
