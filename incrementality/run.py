@@ -36,6 +36,25 @@ def scope(d,e):
     if not mask.any(): raise ValueError(f'No matching scope {requested}; available: {d[list(requested)].drop_duplicates().to_dict("records")}')
     return d.loc[mask].copy()
 
+def market_key(value):
+    parts=norm(value).split('_',1)
+    if len(parts)!=2 or not all(parts): raise ValueError(f'Invalid market key: {value}; use gb_hers format')
+    return canonical(parts[0],'country_code')+'_'+canonical(parts[1],'brand')
+
+def prepare_market(d,e):
+    required=['country_code','brand','problem_type','date_day']
+    if not set(required)<=set(d): raise ValueError(f'Market targets require {required}')
+    d=d.loc[d.problem_type.eq(canonical(e.problem_type,'problem_type'))].copy()
+    invalid={'','nan','none','null','unknown','unassigned','not_set','na','n_a','undefined','missing'}
+    d=d.loc[~d.country_code.isin(invalid)&~d.brand.isin(invalid)].copy()
+    if d.duplicated(required).any(): raise ValueError('Market targets must have one row per date/country/brand/problem_type')
+    d['region']=d.country_code+'_'+d.brand
+    e=e.copy()
+    e['treatment_regions']=market_key(e.country_code+'_'+e.brand)
+    e['control_regions']='auto' if norm(e.get('control_markets','') or 'auto')=='auto' else ';'.join(market_key(v) for v in e.control_markets.split(';') if v.strip())
+    e['excluded_regions']=';'.join(market_key(v) for v in e.get('excluded_markets','').split(';') if v.strip())
+    return d,e
+
 def design(w,cols,calendar):
     x=w[cols].copy(); x['trend']=np.arange(len(w))/7
     for i in range(7): x[f'dow_{i}']=(w.index.dayofweek==i).astype(float)
@@ -79,7 +98,7 @@ def metric(d,e,m,out,data_dir):
     removed = int((~valid_region).sum())
     d = d.loc[valid_region].copy()
     if d.empty: raise ValueError('No valid geographical regions after filtering')
-    d[m]=pd.to_numeric(d[m],errors='raise')
+    d[m]=pd.to_numeric(d[m].astype(str).str.replace(',','',regex=False),errors='raise')
     if d.duplicated(['date_day','region']).any(): raise ValueError('Duplicate date/region rows after scope filter')
     # Include earlier history for rolling placebo tests, but never in final fit.
     idx=pd.date_range(min(start,d.date_day.min()),pe); w=d.pivot(index='date_day',columns='region',values=m).reindex(idx)
@@ -100,7 +119,7 @@ def metric(d,e,m,out,data_dir):
         elif active[c].isna().any(): reason='missing observations'
         elif pre[c].std()==0: reason='constant pre-period'
         if reason=='eligible': cols.append(c)
-        diagnostics.append({'region':c,'status':reason,'pre_total':pre[c].sum(min_count=1),'pre_correlation':pre[c].corr(yp)})
+        diagnostics.append({('market' if norm(e.get('test_type',''))=='market' else 'region'):c,'status':reason,'pre_total':pre[c].sum(min_count=1),'pre_correlation':pre[c].corr(yp)})
     pd.DataFrame(diagnostics).to_csv(out/f'{m}_controls.csv',index=False)
     if not cols: raise ValueError('No complete eligible controls')
     pre.assign(treatment_total=yp).corr().to_csv(out/f'{m}_correlations.csv')
@@ -139,19 +158,22 @@ def media_note(path,e,out):
     except Exception as exc: return f'Media diagnostic unavailable: {exc}'
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('--data-dir',type=Path,default=ROOT.parent/'data/raw'); p.add_argument('--config',type=Path,default=ROOT/'config/config_experiments.csv'); p.add_argument('--engine',choices=['ridge'],default='ridge'); a=p.parse_args(); d=read(a.data_dir/'data_geo_targets.csv'); cfg=pd.read_csv(a.config,dtype=str).fillna(''); failures=0
+    p=argparse.ArgumentParser(); p.add_argument('--data-dir',type=Path,default=ROOT.parent/'data/raw'); p.add_argument('--config',type=Path,default=ROOT/'config/config_experiments.csv'); p.add_argument('--engine',choices=['ridge'],default='ridge'); a=p.parse_args(); cfg=pd.read_csv(a.config,dtype=str).fillna(''); failures=0
     for _,e in cfg.iterrows():
         if e.enabled.lower()!='true': continue
         out=ROOT/'outputs'/f'{norm(e.experiment_id)}_{datetime.now():%Y%m%d_%H%M%S_%f}'; out.mkdir(parents=True); results=[]; errors=[]; pd.DataFrame([e]).to_csv(out/'experiment_config.csv',index=False)
         try:
-            scoped=scope(d,e)
+            kind=norm(e.get('test_type','') or 'geo')
+            if kind=='geo': scoped=scope(read(a.data_dir/'data_geo_targets.csv'),e); model_e=e
+            elif kind=='market': scoped,model_e=prepare_market(read(a.data_dir/'data_market_targets.csv'),e)
+            else: raise ValueError(f'Unsupported test_type: {kind}')
             for m in dict.fromkeys([norm(e.primary_metric)]+split(e.secondary_metrics)):
-                try: results.append(metric(scoped,e,m,out,a.data_dir))
+                try: results.append(metric(scoped,model_e,m,out,a.data_dir))
                 except Exception as exc: errors.append(f'{m}: {exc}')
         except Exception as exc: errors.append(str(exc))
         pd.DataFrame(results).to_csv(out/'summary.csv',index=False); esc=html.escape
         # Keep full diagnostics in CSV; publish only the selected report sections.
-        media_note(a.data_dir/"data_geo_media.csv",e,out)
+        if norm(e.get("test_type", "") or "geo")=="geo": media_note(a.data_dir/"data_geo_media.csv",e,out)
         parts=[f'<h1>{esc(e.experiment_name)}</h1><p>Ridge | {esc(e.test_start)} to {esc(e.post_test_end)} | Configured incremental spend {esc(e.currency)} {esc(e.additional_spend)}</p>']
         for r in results:
             m=r['metric']
