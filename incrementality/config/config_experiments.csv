@@ -1,3 +1,3 @@
 experiment_id,experiment_name,enabled,country_code,brand,problem_type,channel,intervention_type,treatment_regions,control_regions,excluded_regions,pre_start,pre_end,test_start,test_end,post_test_end,primary_metric,secondary_metrics,additional_spend,currency,confidence_level,test_type,control_markets,excluded_markets
-gb_her_001,London OOH Test,TRUE,GB,hers,WEIGHT_LOSS,ooh,new_investment,london,auto,south_east;east_of_england,2026-09-01,2026-12-13,2026-12-14,2026-12-30,2026-12-30,cp,qs;op,500000,GBP,0.95,geo,,
-gb_her_002,National TV Test,FALSE,GB,hers,WEIGHT_LOSS,tv,new_investment,,,,2026-06-01,2026-12-31,2027-01-01,2027-01-31,2027-02-14,cp,qs;op,500000,GBP,0.95,market,auto,gb_juniper
+gb_her_001,London OOH Test,FALSE,GB,hers,WEIGHT_LOSS,ooh,new_investment,london,auto,south_east;east_of_england,2026-09-01,2026-12-13,2026-12-14,2026-12-30,2026-12-30,cp,qs;op,500000,GBP,0.95,geo,,
+gb_her_002,National TV Test,TRUE,GB,hers,WEIGHT_LOSS,tv,new_investment,,,,2025-01-01,2026-12-25,2026-12-26,2026-12-30,2026-12-30,cp,qs;op,1000000,GBP,0.95,market,auto,gb_juniper
